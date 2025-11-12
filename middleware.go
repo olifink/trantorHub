@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-func authenticateRequest(c *gin.Context) {
+func authenticateRequest(c *gin.Context, publicPath string) {
 
 	// handle preflight requests
 	if c.Request.Method == http.MethodOptions {
@@ -23,7 +23,7 @@ func authenticateRequest(c *gin.Context) {
 	}
 
 	// allow public path access
-	if config.PublicPath != "" && strings.HasPrefix(c.Request.URL.Path, config.PublicPath) {
+	if publicPath != "" && strings.HasPrefix(c.Request.URL.Path, publicPath) {
 		c.Next()
 	}
 
@@ -100,7 +100,17 @@ func authMiddleware(c *gin.Context) {
 		c.Next()
 		return
 	}
-	authenticateRequest(c)
+	authenticateRequest(c, config.PublicPath)
+}
+
+func proxyAuthMiddleware(p *ProxyConfig) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if config.NoAuth {
+			c.Next()
+			return
+		}
+		authenticateRequest(c, p.PublicPath)
+	}
 }
 
 func nocacheMiddleware(c *gin.Context) {

@@ -54,6 +54,34 @@ Use these commands as such:
 
 For more complex use-cases, the JSON configuration file allows for specializedJWT parameter setting (`jwtSecret`, `jwtIssuer`, `jwtExpire`), as well as interaction preferences like `allowCors` and `noCacheHeaders`. This also facilitates a basic authorization option with `allowPublicGet`.
 
+### Multiple proxy targets
+
+You can configure multiple proxy targets by providing a `proxies` array. Each entry defines:
+
+- `proxyPath`: The inbound path prefix handled by TrantorHub (e.g. `/api`)
+- `publicPath`: An optional sub-path under `proxyPath` that can be accessed without a token
+- `target`: The full upstream base URL to forward to (its path portion will be prefixed before the forwarded path)
+
+Example:
+
+```json
+{
+  "serverPort": 8080,
+  "jwtSecret": "your_secret_key",
+  "jwtIssuer":  "my-trantor-hub",
+  "jwtExpire": "10m",
+  "proxies": [
+    { "proxyPath": "/api", "publicPath": "/api/public", "target": "http://localhost:3000/" },
+    { "proxyPath": "/hub", "publicPath": "/hub/static", "target": "http://localhost:8008/hub" }
+  ],
+  "allowCors": true,
+  "noCacheHeaders": true,
+  "allowPublicGet": false
+}
+```
+
+Backward compatibility: existing single-proxy configs using top-level `proxyPath`, `publicPath`, and `target` continue to work. If `proxies` is omitted, TrantorHub will synthesize a single proxy entry from these legacy fields. Command-line flags `-path` and `-target` still set the legacy fields and thus also populate the default single proxy when `proxies` is not supplied.
+
 ## Token Generation
 
 To get a token, make a POST request to the `token` endpoint with your username and password. See the example below:

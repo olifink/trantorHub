@@ -2,8 +2,9 @@ package main
 
 import (
 	"fmt"
-	"github.com/gin-gonic/gin"
 	"log"
+
+	"github.com/gin-gonic/gin"
 )
 
 func runServer() {
@@ -31,9 +32,12 @@ func runServer() {
 		r.POST("/logout", logoutHandler)
 	}
 
-	// authenticated proxy handler
-	path := fmt.Sprintf("%s/*path", config.ProxyPath)
-	r.Any(path, authMiddleware, proxyHandler)
+	// authenticated proxy handlers for each configured proxy
+	for i := range config.Proxies {
+		p := config.Proxies[i] // capture loop variable
+		path := fmt.Sprintf("%s/*path", p.ProxyPath)
+		r.Any(path, proxyAuthMiddleware(&p), makeProxyHandler(&p))
+	}
 
 	// Run the server
 	err := r.Run(fmt.Sprintf(":%d", config.ServerPort))

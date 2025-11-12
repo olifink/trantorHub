@@ -13,23 +13,32 @@ import (
 
 const ENV_SECRET = "TRANTOR_JWT_SECRET"
 
+type ProxyConfig struct {
+	ProxyPath  string  `json:"proxyPath"`
+	PublicPath string  `json:"publicPath"`
+	Target     string  `json:"target"`
+	targetUrl  url.URL // parsed from Target
+}
+
 var config = struct {
-	configFile     string        // from commandline flag
-	UserFile       string        `json:"userFile"`
-	Release        bool          `json:"releaseMode"`
-	ServerPort     int           `json:"serverPort"`
-	Secret         string        `json:"jwtSecret"`
-	Issuer         string        `json:"jwtIssuer"`
-	Expire         string        `json:"jwtExpire"`
-	ProxyPath      string        `json:"proxyPath"`
-	PublicPath     string        `json:"publicPath"`
-	Target         string        `json:"target"`
+	configFile string // from commandline flag
+	UserFile   string `json:"userFile"`
+	Release    bool   `json:"releaseMode"`
+	ServerPort int    `json:"serverPort"`
+	Secret     string `json:"jwtSecret"`
+	Issuer     string `json:"jwtIssuer"`
+	Expire     string `json:"jwtExpire"`
+	// Legacy single-proxy fields (kept for backward compatibility)
+	ProxyPath  string `json:"proxyPath"`
+	PublicPath string `json:"publicPath"`
+	Target     string `json:"target"`
+	// New multi-proxy configuration
+	Proxies        []ProxyConfig `json:"proxies"`
 	NoCacheHeaders bool          `json:"noCacheHeaders"`
 	NoAuth         bool          `json:"noAuth"`
 	AllowPublicGet bool          `json:"allowPublicGet"`
 	AllowCors      bool          `json:"allowCors"`
 	AllowWebLogin  bool          `json:"AllowWebLogin"`
-	targetUrl      url.URL       // parsed from Target
 	expireDuration time.Duration // parsed from Expire
 }{
 	Secret:         "my-secret-key",
@@ -48,6 +57,7 @@ func parseFlags() {
 	flag.StringVar(&config.configFile, "config", "config.json", "Configuration file")
 	flag.StringVar(&config.UserFile, "users", "", "File with list of users and passwords, empty creates an 'example' user")
 	flag.IntVar(&config.ServerPort, "port", 8080, "Port for server")
+	// Keep legacy flags for backward compatibility
 	flag.StringVar(&config.ProxyPath, "path", "/proxy", "Path name for proxy server")
 	flag.StringVar(&config.Target, "target", "http://localhost:3000/", "Target URL for proxying requests")
 	flag.BoolVar(&config.Release, "release", false, "Enable release mode")
@@ -79,18 +89,29 @@ func readConfig() {
 		fmt.Println("Using default configuration")
 	}
 
-	u, err := url.Parse(config.Target)
-	if err != nil {
-		log.Fatalln("Error parsing target URL:", err)
+	// If no proxies array provided, synthesize one from legacy single-proxy fields
+	if len(config.Proxies) == 0 && config.Target != "" {
+		config.Proxies = []ProxyConfig{{
+			ProxyPath:  config.ProxyPath,
+			PublicPath: config.PublicPath,
+			Target:     config.Target,
+		}}
 	}
-	config.targetUrl = *u
 
-	if !strings.HasPrefix(config.ProxyPath, "/") {
-		log.Fatalln("ProxyPath must start with /", config.ProxyPath)
-	}
-
-	if len(config.ProxyPath) < 2 {
-		log.Fatalln("ProxyPath must have a name")
+	// Validate and parse each proxy configuration
+	for i := range config.Proxies {
+		p := &config.Proxies[i]
+		if !strings.HasPrefix(p.ProxyPath, "/") {
+			log.Fatalln("ProxyPath must start with /", p.ProxyPath)
+		}
+		if len(p.ProxyPath) < 2 {
+			log.Fatalln("ProxyPath must have a name")
+		}
+		u, err := url.Parse(p.Target)
+		if err != nil {
+			log.Fatalln("Error parsing target URL:", err)
+		}
+		p.targetUrl = *u
 	}
 
 	expireDuration, err := time.ParseDuration(config.Expire)
@@ -100,9 +121,11 @@ func readConfig() {
 	config.expireDuration = expireDuration
 
 	log.Println("Server Port:", config.ServerPort)
-	log.Println("Target URL:", config.targetUrl.String())
-	log.Println("Proxy Path:", config.ProxyPath)
-	log.Println("Public Path:", config.PublicPath)
+	for _, p := range config.Proxies {
+		log.Println("Proxy Path:", p.ProxyPath)
+		log.Println("Public Path:", p.PublicPath)
+		log.Println("Target URL:", p.targetUrl.String())
+	}
 	if config.expireDuration.Seconds() > 0 {
 		log.Println("JWT Expire:", config.expireDuration.String())
 	} else {
